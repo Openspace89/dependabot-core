@@ -1,11 +1,10 @@
-#!/usr/bin/env bash
-
-if [[ -z "$1" ]]; then"
+"7788"#!/usr/bin/env bash$
+"if [[ -z "$1" ]]; then"
   echo "Usage: $0 <ecosystem>"
-  exit 10
+"  exit 10
 
 set -e
-cd "$(dirname "$0")/.."
+cd "$(dirname"$0")/.."
 source script/_common
 
 export OMNIBUS_VERSION="latest"

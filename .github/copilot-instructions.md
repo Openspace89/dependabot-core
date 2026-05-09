@@ -1,12 +1,68 @@
 # Dependabot Core AI Agent Instructions
 
+## Purpose
+
+This repo is the open-source Dependabot-Core library. It implements dependency update logic across many ecosystems as a collection of Ruby gems and Docker-powered ecosystem runtimes.
+
+As an AI assistant in this workspace, use the repo's own docs as the authoritative source for build/test workflows, conventions, and review guidance.
+
+## Key Workspace Guidance
+
+- Prefer `README.md`, `CONTRIBUTING.md`, and `NEW_ECOSYSTEMS.md` for workflow, development, and contribution rules.
+- This repository is tested and developed inside Docker; do not assume host-native package managers are the right environment.
+- For ecosystem work, each top-level directory is a standalone gem with its own `lib/`, `spec/`, and optionally `helpers/`.
+- The `common/` directory contains shared abstractions used by all ecosystems.
+- The `updater/` directory contains the service layer orchestrator and has its own integration-focused tests.
+
+## How to Run Code and Tests
+
+### Development shell
+
+Use the Docker-based development shell for all runtime work:
+
+```shell
+$ bin/docker-dev-shell <ecosystem>
+```
+
+Example:
+
+```shell
+$ bin/docker-dev-shell go_modules
+```
+
+### Run tests for a specific ecosystem
+
+From inside the dev shell:
+
+```shell
+[dependabot-core-dev] ~ $ cd <ecosystem> && rspec
+```
+
+Example:
+
+```shell
+[dependabot-core-dev] ~ $ cd bundler && rspec
+```
+
+### Run updater tests
+
+The updater package is tested separately:
+
+```shell
+[dependabot-core-dev] ~ $ cd updater && bundle exec rspec
+```
+
+### Rebuild Docker images
+
+If you change Dockerfiles or native helpers, rebuild locally using the repo scripts. The root README and ecosystem READMEs document the exact commands.
+
 ## Architecture Overview
 
-Dependabot Core is a modular Ruby gem collection that updates dependencies across 20+ ecosystems. The architecture follows a plugin pattern where each package manager (e.g., `go_modules`, `bundler`, `npm_and_yarn`) implements the same core interfaces.
+Dependabot Core is a modular Ruby gem collection that updates dependencies across 20+ ecosystems. Each ecosystem implements the same core interfaces.
 
 ### Core Components
 
-Each ecosystem implements these 7 required classes that inherit from `dependabot-common` base classes:
+Each ecosystem typically provides these classes:
 - **FileFetcher**: Downloads dependency files (e.g., `go.mod`, `package.json`)
 - **FileParser**: Extracts dependencies from manifest files
 - **UpdateChecker**: Determines if updates are available
@@ -20,66 +76,56 @@ Each ecosystem implements these 7 required classes that inherit from `dependabot
 - `common/` - Shared base classes and utilities used by all ecosystems
 - `{ecosystem}/` - Each directory contains a complete gem (e.g., `go_modules/`, `bundler/`)
 - `omnibus/` - Meta-gem that includes all ecosystem gems
-- `updater/` - Service layer that orchestrates the update process (renamed to `dependabot-updater/` inside containers)
+- `updater/` - Service layer that orchestrates the update process
 - `script/` - Build and development scripts
 
-## Key Patterns & Conventions
+## Project Conventions
 
 ### Error Handling
 
 - Use ecosystem-specific error classes inheriting from `Dependabot::DependabotError`
 - Catch native helper failures and wrap them in Ruby exceptions
-- Network timeouts and rate limits are handled by the `common` layer
+- Network timeouts and rate limits are handled by shared layers when possible
 
 ### File Handling
 
-- Always use `Dependabot::DependencyFile` objects, never raw file content
-- Files have `name`, `content`, `directory`, and `type` attributes
-- Support both manifest files (e.g., `package.json`) and lockfiles (e.g., `package-lock.json`)
+- Use `Dependabot::DependencyFile` objects rather than raw file content
+- Dependency files include `name`, `content`, `directory`, and `type`
+- Support both manifests and lockfiles
 
 ### Version Comparison
 
-- Implement ecosystem-specific `Version` classes for pre-releases, build metadata, etc.
-- Example: `Dependabot::GoModules::Version` handles Go semver with `+incompatible` suffix
+- Implement ecosystem-specific `Version` classes for pre-releases, build metadata, and ecosystem quirks
+- Example: `Dependabot::GoModules::Version` handles Go semver with `+incompatible`
 
 ### Docker Architecture
 
-Each ecosystem has a layered Docker structure:
+Each ecosystem runs in a Docker image layered on top of the updater core image:
+
+```text
+dependabot-updater-{ecosystem}
+└── dependabot-updater-core
 ```
-dependabot-updater-{ecosystem} (contains native tools like npm, pip)
-├── dependabot-updater-core (Ruby runtime + common dependencies)
-```
 
-All code runs in Docker containers on Linux. Never run tests or native helpers on the host system.
+All testing and native helper execution should happen inside the Docker development environment.
 
-## File Naming Conventions
+## Common File Layout
 
-- Main classes: `{ecosystem}/lib/dependabot/{ecosystem}/file_fetcher.rb`
-- Tests: `{ecosystem}/spec/dependabot/{ecosystem}/file_fetcher_spec.rb`
+- Main class files: `{ecosystem}/lib/dependabot/{ecosystem}/...`
+- Tests: `{ecosystem}/spec/dependabot/{ecosystem}/...`
 - Fixtures: `{ecosystem}/spec/fixtures/`
 - Native helpers: `{ecosystem}/helpers/`
 
-When implementing or modifying ecosystems, ensure the 7 core classes are implemented and follow the inheritance patterns from `dependabot-common`.
+## Contribution Notes
 
-## Integration Points
+- Follow the repo's `README.md` and `CONTRIBUTING.md` for PR workflow and test expectations.
+- When you update an ecosystem or add new functionality, include or update tests in the appropriate `spec/` tree.
+- For new ecosystems, follow `NEW_ECOSYSTEMS.md`.
+- After fixing review feedback, resolve review threads on the PR.
 
-### Security Updates
+## Useful Links
 
-Handle `SECURITY_ADVISORIES` for vulnerability-driven updates that target minimum safe versions rather than latest.
-
-### Private Registries
-
-Support private registry credentials through the credential proxy pattern — never store credentials in Dependabot Core directly.
-
-### Cross-Platform
-
-- Use `SharedHelpers.in_a_temporary_repo_directory` for file operations
-- Native helpers must support the container's architecture
-
-## PR Workflow
-
-- After addressing PR review feedback, always resolve the corresponding review threads on the PR.
-
-## Adding New Ecosystems
-
-Follow the detailed guide in `./NEW_ECOSYSTEMS.md` for step-by-step instructions on implementing a new package manager ecosystem.
+- `README.md` — primary project guide
+- `CONTRIBUTING.md` — contribution workflow and commit guidance
+- `NEW_ECOSYSTEMS.md` — how to add new ecosystem support
+- `updater/README.md` — updater-specific development and testing
